@@ -34,6 +34,7 @@ import {
   type VLevel,
 } from "../review/checks";
 import { log } from "../utils/logger";
+import { asString } from "../utils/string";
 import { assertNoConflictBefore, autoMergeIfSafe, commitGuarded, createSvnClient } from "../utils/svnGuard";
 import { isConflictBlocked } from "../utils/svnConflictText";
 import { runSvnSerialized } from "../utils/svnQueue";
@@ -107,14 +108,13 @@ function toDateInput(s: string): string {
 
 /** 归一化 LLM 输出的优先级（其余保持模板默认） */
 function normPriority(v: unknown): string | null {
-  const s = String(v ?? "").trim();
+  const s = asString(v).trim();
   if (s === "高" || s === "中" || s === "低") return s;
   return null;
 }
 
 function textareaAutoGrow(ta: HTMLTextAreaElement): void {
-  ta.setCssProps({ height: "auto" });
-  ta.setCssProps({ height: Math.max(ta.scrollHeight + 2, 60) + "px" });
+  ta.setCssProps({ height: `${Math.max(ta.scrollHeight + 2, 60)}px` });
 }
 
 /** Templater 插件最小类型（仅声明用到的 API；create_new_note_from_template 真实执行模板） */
@@ -184,10 +184,10 @@ function makeEntry(key: string, style: FmStyle, rawValue: unknown, stages: reado
   let text = "";
   let bool = false;
   let list: string[] = [];
-  if (kind === "date") text = toDateInput(rawValue == null ? "" : String(rawValue));
+  if (kind === "date") text = toDateInput(asString(rawValue));
   else if (kind === "list") list = Array.isArray(rawValue) ? rawValue.map(String) : [];
   else if (kind === "bool") bool = rawValue === true || (Array.isArray(rawValue) && rawValue[0] === true);
-  else text = rawValue == null ? "" : String(rawValue);
+  else text = asString(rawValue);
 
   let dflt = "";
   if (key === "需求名称") dflt = "= 文件名";
@@ -228,10 +228,10 @@ function fmKeyLines(key: string, raw: unknown, style: FmStyle): string[] {
   const single = (s: string): string => s.replace(/\r?\n/g, " ").trim();
   if (style === "list") {
     const items = Array.isArray(raw)
-      ? raw.map(String)
+      ? raw.map((x) => asString(x))
       : raw === null || raw === undefined || raw === ""
         ? []
-        : [String(raw)];
+        : [asString(raw)];
     return items.length === 0 ? [`${key}:`] : [`${key}:`, ...items.map((i) => `  - ${single(i)}`)];
   }
   if (Array.isArray(raw)) {
@@ -240,7 +240,7 @@ function fmKeyLines(key: string, raw: unknown, style: FmStyle): string[] {
     return items.length === 0 ? [`${key}:`] : [`${key}:`, ...items.map((i) => `  - ${single(i)}`)];
   }
   if (raw === null || raw === undefined || raw === "") return [`${key}:`];
-  const s = String(raw);
+  const s = asString(raw);
   if (s.includes("\n")) return [`${key}: |-`, ...s.replace(/\r/g, "").split("\n").map((l) => `  ${l}`)];
   return [`${key}: ${s}`];
 }
@@ -660,7 +660,7 @@ export class RequirementCreateModal extends Modal {
     textareaAutoGrow(descTa);
     pad.createDiv({
       cls: "ai-pm-req-desc-tip",
-      text: "点击「创建需求」后：Templater 先以临时文件名创建模板骨架 → LLM 依据描述与「需求内容生成规则」（公司财务编码/产品线口径，规则全文来自内容生成 SKILL）自动生成建议文件名与各字段 → 审核规则校验 → 预览页核对 / 修改后提交",
+      text: "点击「创建需求」后：templater 先以临时文件名创建模板骨架 → LLM 依据描述与「需求内容生成规则」（公司财务编码/产品线口径，规则全文来自内容生成 SKILL）自动生成建议文件名与各字段 → 审核规则校验 → 预览页核对 / 修改后提交",
     });
 
     // 预检区（实时）
@@ -1154,7 +1154,7 @@ export class RequirementCreateModal extends Modal {
       let suggestedName = "";
       for (const [k, v] of Object.entries(obj)) {
         if (k === "需求名称") {
-          suggestedName = String(v ?? "").trim(); // 文件名单独应用（含非法字符清洗）
+          suggestedName = asString(v).trim(); // 文件名单独应用（含非法字符清洗）
           continue;
         }
         const e = this.entries.find((x) => x.key === k);
@@ -1194,7 +1194,7 @@ export class RequirementCreateModal extends Modal {
 
   private applyLlmValue(e: FieldEntry, v: unknown): void {
     if (e.kind === "date") {
-      const d = toDateInput(v == null ? "" : String(v));
+      const d = toDateInput(asString(v));
       e.text = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ""; // 非法日期置空（人工补）
       if (e.text) e.dflt = "依描述";
     } else if (e.kind === "number") {
@@ -1213,16 +1213,16 @@ export class RequirementCreateModal extends Modal {
     } else if (e.kind === "bool") {
       e.bool = v === true || v === "true";
     } else if (e.kind === "list") {
-      const items = Array.isArray(v) ? v.map(String) : v ? [String(v)] : [];
+      const items = Array.isArray(v) ? v.map((x) => asString(x)) : v ? [asString(v)] : [];
       e.list = items.filter((x) => x.trim() !== "");
     } else if (e.kind === "textarea") {
       // 模型偶尔把多行清单输出为数组：逐项换行拼接（保持功能点 1. 2. 3. 的可读性）；
       // 整体 trim：LLM 多行文本常带首尾空行（写回 |- 块会留脏空行），纯空白视为未填写（不标「依描述/待确认」）
       e.text = (Array.isArray(v)
-        ? (v as unknown[]).map(String).filter((x) => x.trim() !== "").join("\n")
-        : String(v ?? "")).trim();
+        ? (v as unknown[]).map((x) => asString(x)).filter((x) => x.trim() !== "").join("\n")
+        : asString(v)).trim();
     } else {
-      e.text = String(v ?? "");
+      e.text = asString(v);
     }
     if (e.kind !== "date" && e.kind !== "select" && e.kind !== "number") {
       // 文本类/列表：改写即说明「依描述」（相对磁盘基线）
@@ -1267,7 +1267,7 @@ export class RequirementCreateModal extends Modal {
       );
       const obj = parseJsonObj(res.text);
       if (!obj) throw new Error("审核返回非 JSON");
-      const result = String(obj["审核结果"] ?? "");
+      const result = asString(obj["审核结果"]);
       const bad = /不通过|未通过|不合规|失败|不匹配/.test(result);
       const reasons = Array.isArray(obj["不通过原因"]) ? (obj["不通过原因"] as string[]).filter(Boolean) : [];
       const advices = Array.isArray(obj["改进建议"]) ? (obj["改进建议"] as string[]).filter(Boolean) : [];
@@ -1402,10 +1402,10 @@ export class RequirementCreateModal extends Modal {
 
     // ---- 区域一：frontmatter 全字段一张表 ----
     const sec1 = pad.createDiv({ cls: "ai-pm-req-sec" });
-    sec1.createSpan({ cls: "ai-pm-req-sec-t", text: "📄 frontmatter · 全字段一张表" });
+    sec1.createSpan({ cls: "ai-pm-req-sec-t", text: "📄 Frontmatter · 全字段一张表" });
     sec1.createSpan({
       cls: "ai-pm-req-sec-cn",
-      text: "✓ 通过 / ▲ 建议 / ✕ 不通过 · R=规则 · L=LLM · 文本字段 ✏️ LLM 生成 · 列表 chips 直编",
+      text: "✓ 通过 / ▲ 建议 / ✕ 不通过 · r=规则 · l=LLM · 文本字段 ✏️ LLM 生成 · 列表 chips 直编",
     });
     const table = pad.createDiv({ cls: "ai-pm-req-fields" });
     for (const e of this.entries) {
@@ -1662,7 +1662,7 @@ export class RequirementCreateModal extends Modal {
     });
     ed.createDiv({
       cls: "ai-pm-req-edit-hint",
-      text: "提示词驱动 LLM 重写本字段 → 自动重新审核（R 规则字段重跑规则）；结果不落盘，提交时才写入",
+      text: "提示词驱动 LLM 重写本字段 → 自动重新审核（r 规则字段重跑规则）；结果不落盘，提交时才写入",
     });
     refs.editEl = ed;
     inp.focus();
@@ -1710,7 +1710,7 @@ export class RequirementCreateModal extends Modal {
       const v = obj["value"];
       if (e.key === "需求名称") {
         // LLM 重写需求名称：联动文件名（提交时重命名文件）
-        const cleaned = String(v ?? "").replace(ILLEGAL_CHARS, "").trim();
+        const cleaned = asString(v).replace(ILLEGAL_CHARS, "").trim();
         if (cleaned) {
           e.text = cleaned;
           this.fileName = cleaned;

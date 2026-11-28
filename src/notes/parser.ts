@@ -6,6 +6,7 @@
  */
 import { STAKEHOLDER_ROLES } from "../types";
 import type { RequirementNote } from "../types";
+import { asString } from "../utils/string";
 
 /** 从 Markdown 文本提取 frontmatter 区块（不含 --- 行），无则返回 null */
 export function extractFrontmatterBlock(text: string): string | null {
@@ -92,15 +93,15 @@ function parseScalar(s: string): string | number | boolean {
 /** 取字段值（兼容标量 / 列表 / null），返回字符串或 null */
 function scalar(v: unknown): string | null {
   if (v === null || v === undefined) return null;
-  if (Array.isArray(v)) return v.length > 0 ? String(v[0]) : null;
-  return String(v);
+  if (Array.isArray(v)) return v.length > 0 ? asString(v[0]) : null;
+  return asString(v);
 }
 
 /** 取列表值 */
 function list(v: unknown): string[] {
   if (v === null || v === undefined) return [];
-  if (Array.isArray(v)) return v.map(String);
-  return [String(v)];
+  if (Array.isArray(v)) return v.map((x) => asString(x));
+  return [asString(v)];
 }
 
 /** 布尔字段读取：兼容内联 `key: true` 与列表 `key:\n  - true`（邮件标志写入使用内联 boolean 风格） */
@@ -217,21 +218,21 @@ export function serializeFrontmatter(
     const raw = values[key];
     if (style === "list") {
       const items = Array.isArray(raw)
-        ? raw.map(String)
+        ? raw.map((x) => asString(x))
         : raw === null || raw === undefined || raw === ""
           ? []
-          : [String(raw)];
+          : [asString(raw)];
       rows.push(`${key}:`);
       for (const it of items) rows.push(`  - ${singleLine(it)}`);
     } else if (Array.isArray(raw)) {
       // 内联键但值为列表（模板/人工改写过）：按列表块写出，YAML 语义一致
       // raw 为 unknown 经 Array.isArray 收窄为 any[]——显式转 unknown[] 再 String()，避免 any 流入 string 参数
       rows.push(`${key}:`);
-      for (const it of raw as unknown[]) rows.push(`  - ${singleLine(String(it))}`);
+      for (const it of raw as unknown[]) rows.push(`  - ${singleLine(asString(it))}`);
     } else if (raw === null || raw === undefined || raw === "") {
       rows.push(`${key}:`);
     } else {
-      const s = String(raw);
+      const s = asString(raw);
       if (s.includes("\n")) {
         rows.push(`${key}: |-`);
         for (const l of s.replace(/\r/g, "").split("\n")) rows.push(`  ${l}`);

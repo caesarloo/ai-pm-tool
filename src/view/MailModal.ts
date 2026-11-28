@@ -627,7 +627,7 @@ export class MailModal extends Modal {
     // 此前它挂在附件字段（flex 横排）里当第三列，被挤在附件右侧并把附件区压窄——0.3.1 用户反馈修复。
     mail.createDiv({
       cls: "ai-pm-mail-hint",
-      text: "提示：图片可直接粘贴/拖入上方正文——图片会存进 vault 并以内嵌图随邮件正文发出，无需作为附件；附件用于 PDF/Office 等文件。",
+      text: "提示：图片可直接粘贴/拖入上方正文——图片会存进 vault 并以内嵌图随邮件正文发出，无需作为附件；附件用于 PDF/office 等文件。",
     });
 
     // 附件（无固定模板，全部手动上传）
@@ -874,7 +874,7 @@ export class MailModal extends Modal {
       return;
     }
     range.deleteContents();
-    const node = document.createTextNode(text);
+    const node = activeDocument.createTextNode(text);
     range.insertNode(node);
     range.setStartAfter(node);
     range.collapse(true);

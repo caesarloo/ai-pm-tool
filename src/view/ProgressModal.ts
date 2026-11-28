@@ -10,6 +10,7 @@
 import { App, Notice, Setting, TFile } from "obsidian";
 import type AIPMTool from "../main";
 import { type RequirementNote } from "../types";
+import { asString } from "../utils/string";
 import { parseRequirementNote, formatListValue, formatInlineValue } from "../notes/parser";
 import type { SvnDiff } from "@caesarloo/simple-svn-client";
 import { log } from "../utils/logger";
@@ -35,7 +36,7 @@ function rawValue(note: RequirementNote, source: string): string {
   if (source === "文件名") return note.name;
   const v = note.raw[source];
   if (v === undefined || v === null) return "";
-  return Array.isArray(v) ? String(v[0] ?? "") : String(v);
+  return Array.isArray(v) ? asString(v[0]) : asString(v);
 }
 
 /**
@@ -242,7 +243,7 @@ export class ProgressPanel {
     for (const f of rules.readOnly) {
       const v = this.note.raw[f.source];
       if (v === undefined || v === null) continue;
-      extras.push({ label: f.field, value: Array.isArray(v) ? v.join("、") : String(v) });
+      extras.push({ label: f.field, value: Array.isArray(v) ? v.map((x) => asString(x)).join("、") : asString(v) });
     }
     if (extras.length > 0) {
       const extra = contentEl.createDiv({ cls: "ai-pm-extra-box" });

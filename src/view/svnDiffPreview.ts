@@ -62,7 +62,7 @@ export function renderSvnDiffBox(parent: HTMLElement, svnDiff: SvnDiff | null, l
         }
       }
       const diffBox = parent.createDiv({ cls: "ai-pm-diff-box" });
-      diffBox.createDiv({ cls: "ai-pm-diff-t", text: "SVN 未提交变更（svn diff）" });
+      diffBox.createDiv({ cls: "ai-pm-diff-t", text: "SVN 未提交变更（SVN diff）" });
       let fmRendered = false; // 已渲染 frontmatter 变更 → 进入正文前插分割线
       for (let i = 0; i < lines.length; i++) {
         if (!show[i]) continue;
