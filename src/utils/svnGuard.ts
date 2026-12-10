@@ -27,14 +27,29 @@ import {
 import { autoMergeThreeWay, splitConflictVersions } from "./svnAutoMerge";
 
 /**
+ * 「SVN 可执行文件路径」读取器（由 main.ts onload 注入）
+ * - 组件 0.3.2 起：配置了路径就只用它，**不会**回退到其他 svn 客户端；未配置时默认 TortoiseSVN。
+ * - 每次构造客户端时实时读取，设置页改完立即对后续命令生效。
+ */
+let svnBinaryPathProvider: (() => string) | null = null;
+
+/** 注入 SVN 可执行文件路径读取器（main.ts onload 注册；未注册时视为空串 = 默认 TortoiseSVN） */
+export function setSvnBinaryPathProvider(provider: () => string): void {
+  svnBinaryPathProvider = provider;
+}
+
+/**
  * 创建 SVN 客户端（统一入口）
  * - 注入 `fileContentReader`：让「文件内容冲突标记」这道判据真正生效（组件默认无 reader 时会跳过标记扫描），
  *   同时也修掉未版本化文件 diff 预览此前「未配置文件内容读取器」的降级路径。
  * - vault 相对路径 == 工作副本相对路径（插件部署下两者同根）。
+ * - 传入设置里的 svn 可执行文件路径：只使用配置的那一个 svn，不回退其他客户端。
  */
 export function createSvnClient(app: App, workingCopyPath?: string): SvnClient {
   const cwd = workingCopyPath ?? vaultBasePath(app);
+  const svnBinaryPath = svnBinaryPathProvider?.()?.trim() ?? "";
   return new SvnClient(cwd, {
+    svnBinaryPath,
     fileContentReader: async (relPath: string): Promise<Buffer | null> => {
       try {
         const buf = await app.vault.adapter.readBinary(relPath);

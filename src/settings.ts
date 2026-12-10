@@ -466,6 +466,24 @@ export class AIPMSettingTab extends PluginSettingTab {
   }
 
   /**
+   * 「SVN 可执行文件路径」：Windows 上只使用这里配置的 svn 客户端，不会回退到其他 svn。
+   * 留空 = 默认 TortoiseSVN（安装时须勾选 Command line client tools）。
+   * 供声明式 render 使用。
+   */
+  private renderSvnBinaryPath(setting: Setting): void {
+    this.longPathRow(setting);
+    setting.addText((t) => {
+      this.longPathInput(t, "留空 = TortoiseSVN 默认路径");
+      t.setPlaceholder("留空 = TortoiseSVN 默认路径")
+        .setValue(this.plugin.settings.svnBinaryPath)
+        .onChange(async (v) => {
+          this.plugin.settings.svnBinaryPath = v.trim();
+          await this.plugin.saveSettings();
+        });
+    });
+  }
+
+  /**
    * 声明式设置定义（Obsidian 1.13.0+）：驱动设置页渲染与设置搜索。
    * 最低支持 Obsidian 1.13.0（见 manifest.json minAppVersion）。
    */
@@ -630,6 +648,13 @@ export class AIPMSettingTab extends PluginSettingTab {
         desc: "调用模型时对手机号/邮箱/金额等敏感字段做脱敏处理（替换为占位符，不外泄）",
         aliases: ["脱敏", "安全"],
         control: { type: "toggle", key: "maskSensitive" },
+      },
+      // 🗂 SVN（§4.2）：只使用配置的那一个 svn 客户端，不回退其他客户端
+      {
+        name: "SVN 可执行文件路径",
+        desc: "Windows 上只使用这里配置的 svn 客户端，不会自动回退到其他 svn。留空 = 默认 C:\\Program Files\\TortoiseSVN\\bin\\svn.exe（安装 TortoiseSVN 时须勾选 Command line client tools）；装在非默认位置或使用其他客户端时填绝对路径（如 C:\\cygwin64\\bin\\svn.exe）",
+        aliases: ["SVN", "svn.exe", "版本控制", "TortoiseSVN", "Cygwin"],
+        render: (setting) => this.renderSvnBinaryPath(setting),
       },
       // 🐞 调试
       {

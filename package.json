@@ -23,6 +23,6 @@
     "typescript-eslint": "^8.68.0"
   },
   "dependencies": {
-    "@caesarloo/simple-svn-client": "^0.2.0"
+    "@caesarloo/simple-svn-client": "^0.3.2"
   }
 }

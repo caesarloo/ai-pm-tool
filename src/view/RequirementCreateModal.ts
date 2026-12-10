@@ -36,6 +36,7 @@ import {
 import { log } from "../utils/logger";
 import { asString } from "../utils/string";
 import { assertNoConflictBefore, autoMergeIfSafe, commitGuarded, createSvnClient } from "../utils/svnGuard";
+import { resolveCommitPaths } from "../utils/svnCommitPaths";
 import { isConflictBlocked } from "../utils/svnConflictText";
 import { runSvnSerialized } from "../utils/svnQueue";
 import type { ChatMessage } from "../llm/gateway";
@@ -1774,20 +1775,26 @@ export class RequirementCreateModal extends Modal {
       // 写回：rename（若变）+ 键级写变化键 + 正文（若变）
       const res = await this.writeDisk({ onTaken: "notice" });
       const f = res.file;
+      // 重命名时：旧路径只有「已纳入版本控制」才需要随本次提交标记删除。
+      // 新增需求场景的旧路径是 Templater 生成的临时文件（从未 svn add），svn delete 必然失败；
+      // 失败后若仍把旧路径塞进 commit 的 paths，整次提交会报
+      // E200009 "is not under version control"（2026-12-10 实际发生：
+      // 新需求-20261210-172011.md → ZF01-外部平台-苏宁支付H5收银台.md）。
+      let oldPathCommitted = false;
       if (res.renamed && oldPath) {
-        // 旧路径曾纳入版本控制（svn 记录 missing）→ 标记删除随本次提交；未版本化时报错忽略
         const pre = createSvnClient(this.app);
         if (await pre.isAvailable()) {
           try {
             await runSvnSerialized(() => pre.delete([oldPath]));
+            oldPathCommitted = true;
           } catch {
-            log.debug(`旧路径未纳入版本控制，无需 svn delete：${oldPath}`);
+            log.debug(`旧路径未纳入版本控制，无需 svn delete：${oldPath}（不随本次提交）`);
           }
         }
       }
-      // svn commit（运行于装有 svn 的主机；新文件 autoAdd；重命名时一并提交旧路径删除；冲突即阻断）
+      // svn commit（运行于装有 svn 的主机；新文件 autoAdd；旧路径确认已版本化时一并提交删除；冲突即阻断）
       const client = createSvnClient(this.app);
-      const paths = res.renamed ? [f.path, oldPath] : [f.path];
+      const paths = resolveCommitPaths(f.path, oldPath, res.renamed, oldPathCommitted);
       const msg = this.mode === "create" ? `新增需求：${newName}` : `更新需求：${newName}`;
       if (await client.isAvailable()) {
         try {

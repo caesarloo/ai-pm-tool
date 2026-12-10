@@ -44,6 +44,18 @@ await build({
 });
 const m = await import(pathToFileURL(outFile).href);
 
+// 提交路径纯函数单独打包（svnGuard.ts 依赖 obsidian，不能整体引入 Node 测试）
+const outFile2 = join(outDir, "commit-paths.mjs");
+await build({
+  entryPoints: ["src/utils/svnCommitPaths.ts"],
+  bundle: true,
+  format: "esm",
+  platform: "neutral",
+  outfile: outFile2,
+  logLevel: "silent",
+});
+const m2 = await import(pathToFileURL(outFile2).href);
+
 // ==== 1. 真实事故形态：标记与内容粘连（取自已入库的 ZF03 冲突块）====
 const INCIDENT = [
   "## 工作量评估邮件",
@@ -89,6 +101,24 @@ ok(err.userMessage.includes("已阻止写回笔记"), "userMessage 含被阻止�
 ok(err.userMessage.includes("svn resolve"), "userMessage 给出解决方式");
 ok(m.isConflictBlocked(err), "isConflictBlocked 命中本类型");
 ok(!m.isConflictBlocked(new Error("普通错误")), "普通错误不被误判为冲突阻断");
+
+// ==== 5. 重命名提交路径（2026-12-10 E200009 事故回归）====
+console.log("5. 重命名提交路径");
+eq(
+  m2.resolveCommitPaths("产品需求/新名.md", "产品需求/新需求-20261210-172011.md", true, false),
+  ["产品需求/新名.md"],
+  "新增需求：旧路径未纳版本控制 → 不随提交（避免 E200009）"
+);
+eq(
+  m2.resolveCommitPaths("产品需求/新名.md", "产品需求/旧名.md", true, true),
+  ["产品需求/新名.md", "产品需求/旧名.md"],
+  "已版本化文件重命名 → 新旧路径一并提交"
+);
+eq(
+  m2.resolveCommitPaths("产品需求/原名.md", "产品需求/旧名.md", false, true),
+  ["产品需求/原名.md"],
+  "未重命名 → 只提交当前路径"
+);
 
 rmSync(outDir, { recursive: true, force: true });
 console.log(`\n结果：${passed} 通过，${failed} 失败`);

@@ -135,6 +135,9 @@ export interface AIPMSettings {
   smtpFrom: string; // 发件人邮箱（存 Obsidian SecretStorage，设置页掩码展示）
   smtpFromName: string; // 发件人名称（存 Obsidian SecretStorage，设置页隐位展示；中文自动 RFC2047 编码）
   smtpSkipTlsVerify: boolean; // 忽略 SMTP TLS 证书校验（自签名/内网证书服务器专用；默认关 = 校验证书）
+  // SVN 可执行文件路径（v0.3.9）：Windows 上只使用这里配置的 svn 客户端，不会自动回退到其他 svn；
+  // 留空 = 默认 TortoiseSVN（C:\Program Files\TortoiseSVN\bin\svn.exe，安装时须勾选 Command line client tools）
+  svnBinaryPath: string;
   // 调试日志（默认关）
   logToFile: boolean; // 输出到插件目录 ai-pm-tool.log
 }
@@ -161,5 +164,6 @@ export const DEFAULT_SETTINGS: AIPMSettings = {
   smtpFrom: "",
   smtpFromName: "",
   smtpSkipTlsVerify: false,
+  svnBinaryPath: "",
   logToFile: false,
 };

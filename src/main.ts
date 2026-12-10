@@ -10,6 +10,7 @@ import { LLMGateway } from "./llm/gateway";
 import { STATUS_VIEW_TYPE, StatusView } from "./view/StatusView";
 import { AIPMSettingTab } from "./settings";
 import { initLogger, setFileLogEnabled } from "./utils/logger";
+import { setSvnBinaryPathProvider } from "./utils/svnGuard";
 import { secretRef, secretRefId, secretStorageId } from "./utils/secure";
 import { loadRules, builtinRules, RULES_FILE_NAME, type ProjectRules, type RuleStage } from "./rules";
 import { ensureMinimalSetup, SEED_DIR } from "./setup/seed";
@@ -29,6 +30,8 @@ export default class AIPMTool extends Plugin {
     // 文件日志（插件目录 ai-pm-tool.log；默认关，由设置项控制；经 vault DataAdapter 写入）
     initLogger(this.app);
     setFileLogEnabled(this.settings.logToFile);
+    // SVN 只使用设置里配置的客户端（留空 = 默认 TortoiseSVN），不自动回退其他 svn
+    setSvnBinaryPathProvider(() => this.settings.svnBinaryPath);
     // 项目进展规则（模板目录下 01-AI-PM-TOOL规则文件.md；失败回退内置默认）
     void this.loadRulesOnce();
 
@@ -181,6 +184,7 @@ export default class AIPMTool extends Plugin {
     merged.smtpFrom = typeof merged.smtpFrom === "string" ? merged.smtpFrom : "";
     merged.smtpFromName = typeof merged.smtpFromName === "string" ? merged.smtpFromName : "";
     merged.smtpSkipTlsVerify = typeof merged.smtpSkipTlsVerify === "boolean" ? merged.smtpSkipTlsVerify : false;
+    merged.svnBinaryPath = typeof merged.svnBinaryPath === "string" ? merged.svnBinaryPath : "";
     merged.logToFile = typeof merged.logToFile === "boolean" ? merged.logToFile : false;
     // 敏感字段（SMTP 账号/密码/发件人/发件人名称、当前用户、模型 API Key）统一存 Obsidian SecretStorage：
     // 引用（secret:v1:<id>）经 app.secretStorage 读取；明文旧数据原样返回（下次保存自动迁移为引用）
