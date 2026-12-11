@@ -114,8 +114,18 @@ function normPriority(v: unknown): string | null {
   return null;
 }
 
+/**
+ * 自动增高：先把高度归零再量内容。
+ * 不能直接基于上一次设定的高度递推——scrollHeight 在不溢出时会取 clientHeight，
+ * 而 clientHeight 又来自上一次设置的 height，形成正反馈：只要边框厚度不等于补偿值
+ * （或盒模型是 content-box），每输入一次就会把框高再撑大一点。
+ * offsetHeight - clientHeight 就是上下边框厚度（clientHeight 含 padding、不含边框），
+ * 用它替代硬编码 +2，任何盒模型/边框宽度下都能得到“内容 + padding + 边框”的准确高度。
+ */
 function textareaAutoGrow(ta: HTMLTextAreaElement): void {
-  ta.setCssProps({ height: `${Math.max(ta.scrollHeight + 2, 60)}px` });
+  ta.setCssProps({ height: "" }); // 清空内联高度，让 CSS 的 height:auto 生效后重新量内容
+  const border = ta.offsetHeight - ta.clientHeight;
+  ta.setCssProps({ height: `${Math.max(ta.scrollHeight + border, 60)}px` });
 }
 
 /** Templater 插件最小类型（仅声明用到的 API；create_new_note_from_template 真实执行模板） */
