@@ -9,10 +9,19 @@ import { ItemView, Notice, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian"
 import type AIPMTool from "../main";
 import { type ChangeItem, type RequirementNote, type SnapshotInfo } from "../types";
 import { runSync, isSvnWorkingCopy } from "@caesarloo/simple-svn-client";
-import { aggregateStatus, applyNoteFilters, isApproved, isRejected, ownedByMe, scanRequirementNotes } from "../store/repo";
+import {
+  aggregateStatus,
+  applyNoteFilters,
+  isApproved,
+  isRejected,
+  ownedByMe,
+  scanRequirementNoteMarkers,
+  scanRequirementNotes,
+} from "../store/repo";
 import { vaultBasePath } from "../utils/path";
 import { log } from "../utils/logger";
 import { createSvnClient } from "../utils/svnGuard";
+import { describeMarkerHits, emptyMarkerScanOutcome, type MarkerScanOutcome } from "../utils/svnMarkerWatch";
 import { RequirementCreateModal } from "./RequirementCreateModal";
 import { checkSeedMissing } from "../setup/seed";
 import { runSvnSerialized } from "../utils/svnQueue";
@@ -48,6 +57,8 @@ export class StatusView extends ItemView {
   private changelogVisible = false;
   private changelogExpanded = true; // 同步后默认展开（§4.4）
   private syncing = false;
+  /** 需求笔记正文冲突标记巡检结果（上游提交带入时状态位干净，只能靠正文判断） */
+  private markerOutcome: MarkerScanOutcome = emptyMarkerScanOutcome();
   private autoRefreshTimer: number | null = null; // 防抖定时器
   private autoRefreshHandler: ((file: TAbstractFile) => void) | null = null; // 事件监听（卸载时移除）
 
@@ -117,12 +128,17 @@ export class StatusView extends ItemView {
     // 重读规则文件（环节/字段修改即时生效）
     await this.plugin.loadRulesOnce();
     log.debug(`刷新状态总览，目录=${this.plugin.settings.requirementDir}`);
-    this.notes = await scanRequirementNotes(
-      this.app,
-      this.plugin.settings.requirementDir,
-      false,
-      this.plugin.stages().map((s) => s.key)
-    );
+    const [notes, markerOutcome] = await Promise.all([
+      scanRequirementNotes(
+        this.app,
+        this.plugin.settings.requirementDir,
+        false,
+        this.plugin.stages().map((s) => s.key)
+      ),
+      scanRequirementNoteMarkers(this.app, this.plugin.settings.requirementDir, false),
+    ]);
+    this.notes = notes;
+    this.markerOutcome = markerOutcome;
     // 快照信息：尽力读取 SVN 版本号（非同步目录则显示提示）
     if (!this.snapshot) {
       const base = vaultBasePath(this.app);
@@ -155,6 +171,13 @@ export class StatusView extends ItemView {
       log.debug(
         `同步结果：ok=${result.ok} revOld=${result.revOld} revNew=${result.snapshot.revision} 变更文件=${result.snapshot.changedFiles} 变更条目=${result.changes.length} message=${result.message}`
       );
+      // 上游可能把带冲突标记的文件提交进仓库：这类文件状态位干净，update 的 conflicts 为空，
+      // 所以同步后必须独立扫一遍需求笔记正文（磁盘直读，避开 vault 缓存滞后）。
+      this.markerOutcome = await scanRequirementNoteMarkers(
+        this.app,
+        this.plugin.settings.requirementDir,
+        true
+      );
       if (!result.ok) {
         // fail-closed（SVN 环节）：update 带出冲突时不按「一句提示」放过，而是明确阻断并列出冲突文件
         const conflicts = result.conflicts ?? [];
@@ -174,6 +197,15 @@ export class StatusView extends ItemView {
         this.revOld = result.revOld;
         this.changes = result.changes;
         new Notice(result.message, 5000);
+        if (this.markerOutcome.hits.length > 0) {
+          log.warn(
+            `更新后发现 ${this.markerOutcome.hits.length} 个需求笔记含 SVN 冲突标记（状态位可能干净）：${describeMarkerHits(this.markerOutcome.hits, 10)}`
+          );
+          new Notice(
+            `⚠️ 更新后发现 ${this.markerOutcome.hits.length} 个需求笔记含 SVN 冲突标记（可能由上游提交带入）：${describeMarkerHits(this.markerOutcome.hits)}。请先处理这些标记行，再编辑或提交。`,
+            15000
+          );
+        }
         // 同步后重新扫描数据（动态原则：统计随实际数据变化；SVN 已更新磁盘，直读避免 vault 缓存滞后）
         this.notes = await scanRequirementNotes(
           this.app,
@@ -256,6 +288,29 @@ export class StatusView extends ItemView {
     genBtn.addEventListener("click", () => {
       new RequirementCreateModal(this.app, this.plugin, { onDone: () => void this.refresh() }).open();
     });
+
+    // ===== 冲突标记常驻警示：上游提交带入时状态位干净、update 不报冲突，只能靠正文巡检发现 =====
+    if (this.markerOutcome.hits.length > 0) {
+      const alert = contentEl.createDiv({ cls: "ai-pm-conflict-alert" });
+      alert.createDiv({
+        text: `⚠️ 检测到 ${this.markerOutcome.hits.length} 个需求笔记含 SVN 冲突标记`,
+        cls: "ai-pm-conflict-title",
+      });
+      alert.createEl("p", {
+        cls: "ai-pm-conflict-desc",
+        text: "这些文件的状态位可能是干净的（标记由上游提交带入）。请在编辑或提交前先处理标记行；写回闸门也会拦住继续写入。",
+      });
+      const hitList = alert.createEl("ul", { cls: "ai-pm-conflict-list" });
+      for (const hit of this.markerOutcome.hits) {
+        hitList.createEl("li", { text: `${hit.path}（第 ${hit.lines.join("、")} 行）` });
+      }
+      if (this.markerOutcome.unreadable.length > 0) {
+        alert.createEl("p", {
+          cls: "ai-pm-conflict-unreadable",
+          text: `另有 ${this.markerOutcome.unreadable.length} 个文件读取失败、未能判定：${this.markerOutcome.unreadable.join("、")}`,
+        });
+      }
+    }
 
     // ===== 搜索（§4.3） =====
     const search = contentEl.createEl("input", {
@@ -404,13 +459,16 @@ export class StatusView extends ItemView {
 
     const me = this.plugin.currentUser();
     const stages = this.plugin.stages(); // 环节徽标按规则文件「一、项目环节」驱动（第二章不影响卡片）
+    const hitPaths = new Set(this.markerOutcome.hits.map((hit) => hit.path));
     for (const n of items) {
-      const card = list.createDiv({ cls: "ai-pm-card" });
+      const hasMarker = hitPaths.has(n.path);
+      const card = list.createDiv({ cls: `ai-pm-card${hasMarker ? " has-conflict-marker" : ""}` });
       const row1 = card.createDiv({ cls: "ai-pm-card-row1" });
       row1.createSpan({ cls: `ai-pm-dot ${STATUS_COLOR[n.projectStatus ?? ""] ?? "gray"}` });
       // 项目名称纯文本展示（不加链接；点卡片整卡打开进展更新）
       row1.createSpan({ text: n.name, cls: "ai-pm-card-name" });
       if (ownedByMe(n, me)) row1.createSpan({ text: "我", cls: "ai-pm-mine" });
+      if (hasMarker) row1.createSpan({ text: "⚠️ 含冲突标记", cls: "ai-pm-conflict-badge" });
 
       const owners = Object.values(n.roles).flat();
       const row2 = card.createDiv({ cls: "ai-pm-card-row2" });

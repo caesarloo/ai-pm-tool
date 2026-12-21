@@ -7,6 +7,7 @@ import { App, FileSystemAdapter, Notice, TFile } from "obsidian";
 import { parseRequirementNote } from "../notes/parser";
 import { log } from "../utils/logger";
 import { listFilesRecursive } from "../utils/vaultFs";
+import { scanConflictMarkerContents, type MarkerScanOutcome } from "../utils/svnMarkerWatch";
 import type { RequirementNote, StatusCount } from "../types";
 
 /**
@@ -71,6 +72,35 @@ export async function scanRequirementNotes(
   if (failed > 0) new Notice(`有 ${failed} 个需求笔记解析失败（已跳过，详见日志）`, 5000);
   log.debug(`需求笔记解析完成：${ok.length}/${files.length}`);
   return ok;
+}
+
+/**
+ * 巡检需求笔记目录下全部 Markdown 的冲突标记（状态总览常驻报警用）。
+ * - 与 scanRequirementNotes 用同一目录枚举与读取通道；只读文件、不运行 svn。
+ * - 覆盖「上游把带冲突标记的文件提交进仓库、下游状态位干净、update 也不报冲突」的场景。
+ * - 读取失败的文件进 unreadable 并写日志，不当作干净放过。
+ */
+export async function scanRequirementNoteMarkers(
+  app: App,
+  dir: string,
+  useDisk = false
+): Promise<MarkerScanOutcome> {
+  const prefix = dir.replace(/^\/+|\/+$/g, "");
+  if (!prefix) {
+    return { hits: [], unreadable: [] };
+  }
+  const files = (await listFilesRecursive(app, prefix))
+    .filter((p) => p.toLowerCase().endsWith(".md"))
+    .map((p) => app.vault.getAbstractFileByPath(p))
+    .filter((f): f is TFile => f instanceof TFile);
+  const inputs = await Promise.all(
+    files.map(async (f) => ({ path: f.path, content: await readNote(app, f, useDisk) }))
+  );
+  const outcome = scanConflictMarkerContents(inputs);
+  for (const path of outcome.unreadable) {
+    log.warn(`冲突标记巡检读取失败，未能判定：${path}`);
+  }
+  return outcome;
 }
 
 /**

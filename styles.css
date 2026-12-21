@@ -179,6 +179,22 @@ a.ai-pm-pick-name:hover {
   border-color: #c8e6c9;
   color: #2e7d32;
 }
+.ai-pm-card.has-conflict-marker {
+  border-color: var(--text-error);
+  box-shadow: inset 3px 0 0 var(--text-error);
+}
+.ai-pm-card.has-conflict-marker:hover {
+  border-color: var(--text-error);
+}
+.ai-pm-conflict-badge {
+  color: var(--text-error);
+  font-size: 10px;
+  font-weight: 600;
+  border: 1px solid var(--text-error);
+  border-radius: 4px;
+  padding: 0 4px;
+  flex-shrink: 0;
+}
 
 .ai-pm-footer {
   padding: 8px 12px;
@@ -294,6 +310,48 @@ a.ai-pm-pick-name:hover {
 }
 .ai-pm-diff-hint {
   margin-top: 6px;
+}
+
+/* ===== 冲突标记常驻警示（上游提交带入、状态位干净的文件） ===== */
+.ai-pm-conflict-alert {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--text-error);
+  border-left: 4px solid var(--text-error);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text-error) 8%, var(--background-primary));
+}
+.ai-pm-conflict-title {
+  color: var(--text-error);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.ai-pm-conflict-desc {
+  margin: 4px 0 6px;
+  color: var(--text-normal);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ai-pm-conflict-list {
+  margin: 0;
+  padding-left: 18px;
+  max-height: 160px;
+  overflow-y: auto;
+  color: var(--text-error);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ai-pm-conflict-list li {
+  margin: 2px 0;
+  word-break: break-all;
+}
+.ai-pm-conflict-unreadable {
+  margin: 6px 0 0;
+  color: var(--text-warning);
+  font-size: 11px;
+  line-height: 1.4;
+  word-break: break-all;
 }
 
 /* ===== 空目录提示（需求笔记目录未配置） ===== */
